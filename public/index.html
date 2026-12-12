@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tantrik AI</title>
+  <style>
+    :root { --ink:#342b30; --paper:#fbf8f4; --rose:#a55358; --sage:#667966; --line:#e8ddd7; }
+    * { box-sizing:border-box; }
+    body { margin:0; color:var(--ink); font-family:Georgia,"Times New Roman",serif;
+      background:radial-gradient(circle at 5% 0%,#eededa88,transparent 32%),#f5f0e9; }
+    button,input,textarea { font:inherit; }
+    .shell { max-width:1180px; margin:auto; padding:32px clamp(16px,4vw,48px); }
+    .hero { text-align:center; max-width:760px; margin:28px auto 34px; }
+    .kicker { color:var(--rose); font-size:.72rem; letter-spacing:.22em; font-weight:800; text-transform:uppercase; }
+    h1 { margin:.55rem 0; font-size:clamp(2.2rem,6vw,4.6rem); line-height:1; }
+    .subtitle { color:#756a6e; line-height:1.6; font-size:1.05rem; }
+    .card { background:#fffdfa; border:1px solid var(--line); border-radius:18px; padding:22px;
+      box-shadow:0 8px 28px rgba(68,47,42,.06); }
+    .upload { max-width:650px; margin:auto; }
+    .row { display:flex; gap:12px; align-items:center; }
+    input[type=file], textarea { width:100%; border:1px solid #dfd1ca; border-radius:12px;
+      background:white; color:var(--ink); padding:12px; }
+    textarea { min-height:100px; resize:vertical; }
+    button { border:1px solid #dfc9c1; border-radius:12px; background:#f1e5df; color:var(--ink);
+      min-height:44px; padding:10px 16px; font-weight:700; cursor:pointer; }
+    button.primary { border-color:var(--rose); background:var(--rose); color:white; }
+    button:disabled { opacity:.55; cursor:not-allowed; }
+    .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+    .section { margin-top:24px; }
+    .muted { color:#766b70; }
+    .tabs { display:flex; gap:8px; border-bottom:1px solid var(--line); margin-bottom:16px; }
+    .tab { border-radius:10px 10px 0 0; border-bottom:none; background:transparent; }
+    .tab.active { background:#fffdfa; border-color:var(--line); }
+    .panel { display:none; }
+    .panel.active { display:block; }
+    .chip { display:inline-block; border-radius:999px; padding:6px 10px; margin:4px;
+      background:#e3eee8; color:#345b54; font-size:.78rem; }
+    table { width:100%; border-collapse:collapse; }
+    th,td { text-align:left; border-bottom:1px solid var(--line); padding:10px; }
+    .message { border:1px solid var(--line); border-radius:14px; padding:12px; margin:8px 0;
+      background:white; }
+    .message.user { margin-left:15%; background:#f4ece8; }
+    .message.assistant { margin-right:15%; }
+    .error { color:#8a2931; background:#f8e7e7; border:1px solid #e8bfc0; border-radius:10px;
+      padding:10px 12px; }
+    .hidden { display:none; }
+    @media(max-width:760px){ .grid{grid-template-columns:1fr}.row{align-items:stretch;flex-direction:column}.message.user{margin-left:5%}.message.assistant{margin-right:5%} }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section class="hero">
+      <div class="kicker">Tantrik AI · Resume Recall Coach</div>
+      <h1>Know your resume by heart.</h1>
+      <p class="subtitle">Upload your resume, see the evidence, and practice interviews with grounded answers.</p>
+    </section>
+
+    <section id="uploadView" class="card upload">
+      <h2>Bring your story into the light</h2>
+      <p class="muted">PDF, DOCX, TXT, or Markdown · up to 4 MB</p>
+      <input id="file" type="file" accept=".pdf,.docx,.txt,.md">
+      <div class="section">
+        <label for="target">Target role or job description <span class="muted">(optional)</span></label>
+        <textarea id="target" placeholder="Paste a job description for a focused keyword audit"></textarea>
+      </div>
+      <div id="uploadError" class="error hidden"></div>
+      <div class="row section">
+        <button id="parse" class="primary" disabled>Parse resume</button>
+      </div>
+    </section>
+
+    <section id="appView" class="hidden">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <div class="kicker">The reveal</div>
+          <h2 id="filename"></h2>
+        </div>
+        <button id="restart">Upload another resume</button>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-tab="reveal">Reveal</button>
+        <button class="tab" data-tab="chat">Ask your resume</button>
+        <button class="tab" data-tab="quiz">Practice</button>
+      </div>
+
+      <div id="reveal" class="panel active">
+        <div class="grid" id="cards"></div>
+        <div class="card section">
+          <h3>Keyword audit</h3>
+          <div id="keywords"></div>
+          <div id="improvements"></div>
+        </div>
+      </div>
+
+      <div id="chat" class="panel">
+        <div class="card">
+          <h3>Ask anything about your experience</h3>
+          <div id="messages"></div>
+          <div class="row section">
+            <input id="question" placeholder="Ask about a project, skill, result, or timeline..." style="flex:1">
+            <button id="send" class="primary">Ask</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="quiz" class="panel">
+        <div class="card">
+          <div class="row" style="justify-content:space-between">
+            <h3>Active recall</h3>
+            <button id="generate" class="primary">Generate prompts</button>
+          </div>
+          <div id="questions"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const state = { resume: null, history: [], messages: [] };
+    const fileInput = document.querySelector('#file');
+    const parseButton = document.querySelector('#parse');
+    fileInput.addEventListener('change', () => { parseButton.disabled = !fileInput.files.length; });
+
+    function escapeHtml(value) {
+      const element = document.createElement('div');
+      element.textContent = value == null ? '' : String(value);
+      return element.innerHTML;
+    }
+
+    function showError(message) {
+      const box = document.querySelector('#uploadError');
+      box.textContent = message;
+      box.classList.remove('hidden');
+    }
+
+    parseButton.addEventListener('click', async () => {
+      if (!fileInput.files.length) return;
+      parseButton.disabled = true;
+      parseButton.textContent = 'Parsing...';
+      document.querySelector('#uploadError').classList.add('hidden');
+      const form = new FormData();
+      form.append('resume', fileInput.files[0]);
+      form.append('target_role', document.querySelector('#target').value);
+      try {
+        const response = await fetch('/api/parse', { method:'POST', body:form });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Could not parse the resume.');
+        state.resume = data;
+        renderResume(data);
+        document.querySelector('#uploadView').classList.add('hidden');
+        document.querySelector('#appView').classList.remove('hidden');
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        parseButton.disabled = false;
+        parseButton.textContent = 'Parse resume';
+      }
+    });
+
+    function renderResume(data) {
+      document.querySelector('#filename').textContent = data.filename;
+      const skills = data.skills.map(item => `<span class="chip">${escapeHtml(item.name)}</span>`).join('');
+      const experience = data.experience.map(item =>
+        `<li><strong>${escapeHtml(item.role)}</strong><br><span class="muted">${escapeHtml(item.duration)}</span><p>${escapeHtml(item.impact)}</p></li>`
+      ).join('');
+      const activities = data.activities.map(item => `<li>${escapeHtml(item)}</li>`).join('');
+      document.querySelector('#cards').innerHTML =
+        `<div class="card"><h3>Skills</h3>${skills || '<p class="muted">No skills detected.</p>'}</div>` +
+        `<div class="card"><h3>Experience</h3><ol>${experience || '<li class="muted">No date-formatted roles detected.</li>'}</ol></div>` +
+        `<div class="card"><h3>Beyond the role</h3><ul>${activities || '<li class="muted">No activity section detected.</li>'}</ul></div>`;
+
+      const rows = data.keyword_findings.map(item =>
+        `<tr><td>${escapeHtml(item.keyword)}</td><td>${item.mentions}</td><td>${escapeHtml(item.status)}</td></tr>`
+      ).join('');
+      document.querySelector('#keywords').innerHTML = rows
+        ? `<table><thead><tr><th>Keyword</th><th>Mentions</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`
+        : '<p class="muted">No findings available.</p>';
+      document.querySelector('#improvements').innerHTML =
+        data.improvements.map(item => `<p>• ${escapeHtml(item)}</p>`).join('');
+    }
+
+    document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(item => item.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(item => item.classList.remove('active'));
+      tab.classList.add('active');
+      document.querySelector('#' + tab.dataset.tab).classList.add('active');
+    }));
+
+    document.querySelector('#restart').addEventListener('click', () => {
+      state.resume = null; state.history = []; state.messages = [];
+      document.querySelector('#appView').classList.add('hidden');
+      document.querySelector('#uploadView').classList.remove('hidden');
+      fileInput.value = '';
+      parseButton.disabled = true;
+      document.querySelector('#messages').innerHTML = '';
+      document.querySelector('#questions').innerHTML = '';
+    });
+
+    async function sendQuestion() {
+      const input = document.querySelector('#question');
+      const question = input.value.trim();
+      if (!question || !state.resume) return;
+      input.value = '';
+      state.history.push({role:'user', content:question});
+      const messages = document.querySelector('#messages');
+      messages.insertAdjacentHTML('beforeend', `<div class="message user">${escapeHtml(question)}</div>`);
+      const send = document.querySelector('#send');
+      send.disabled = true;
+      try {
+        const response = await fetch('/api/chat', {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({
+            filename:state.resume.filename,
+            text:state.resume.full_text,
+            question,
+            history:state.history
+          })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Could not answer the question.');
+        state.history.push({role:'assistant', content:data.answer});
+        messages.insertAdjacentHTML('beforeend', `<div class="message assistant">${escapeHtml(data.answer)}<br><small class="muted">${escapeHtml(data.sources.join(' · '))}</small></div>`);
+      } catch (error) {
+        messages.insertAdjacentHTML('beforeend', `<div class="error">${escapeHtml(error.message)}</div>`);
+      } finally {
+        send.disabled = false;
+      }
+    }
+    document.querySelector('#send').addEventListener('click', sendQuestion);
+    document.querySelector('#question').addEventListener('keydown', event => {
+      if (event.key === 'Enter') sendQuestion();
+    });
+
+    document.querySelector('#generate').addEventListener('click', async () => {
+      if (!state.resume) return;
+      const button = document.querySelector('#generate');
+      button.disabled = true;
+      button.textContent = 'Generating...';
+      try {
+        const response = await fetch('/api/quiz', {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({filename:state.resume.filename, text:state.resume.full_text, count:5})
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Could not generate prompts.');
+        document.querySelector('#questions').innerHTML = data.questions.map((item, index) =>
+          `<div class="card section"><strong>${index+1}. ${escapeHtml(item.question)}</strong>` +
+          `<p class="muted">${escapeHtml(item.hint)}</p>` +
+          `<details><summary>Reveal resume-grounded answer</summary><p>${escapeHtml(item.answer)}</p></details></div>`
+        ).join('');
+      } catch (error) {
+        document.querySelector('#questions').innerHTML = `<div class="error">${escapeHtml(error.message)}</div>`;
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Generate prompts';
+      }
+    });
+  </script>
+</body>
+</html>

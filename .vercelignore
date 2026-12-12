@@ -1,0 +1,9 @@
+.venv/
+.venv311/
+tests/
+assets/
+*.pyc
+__pycache__/
+.env
+app.py
+streamlit_app.py

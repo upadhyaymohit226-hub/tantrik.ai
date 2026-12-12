@@ -1,17 +1,27 @@
 import os
+from dataclasses import dataclass, field
+
 from dotenv import load_dotenv
 
 load_dotenv()
 
-class Config:
-    LLM_PROVIDER = os.getenv("LLM_PROVIDER", "groq")
-    LLM_MODEL = os.getenv("LLM_MODEL", "llama-3.1-70b-versatile")
-    EMBED_MODEL = os.getenv("EMBED_MODEL", "all-MiniLM-L6-v2")
-    GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-    OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
-    CHROMA_DIR = "chroma_db"
-    COLLECTION_NAME = "job_skill_docs"
-    TOP_K = 4
+def _default_model() -> str:
+    provider = os.getenv("LLM_PROVIDER", "groq").strip().lower()
+    default = "gpt-4o-mini" if provider == "openai" else "llama-3.3-70b-versatile"
+    return os.getenv("LLM_MODEL", default).strip()
+
+
+@dataclass(frozen=True)
+class Config:
+    llm_provider: str = os.getenv("LLM_PROVIDER", "groq").strip().lower()
+    llm_model: str = field(default_factory=_default_model)
+    embed_model: str = os.getenv("EMBED_MODEL", "all-MiniLM-L6-v2").strip()
+    groq_api_key: str | None = os.getenv("GROQ_API_KEY")
+    openai_api_key: str | None = os.getenv("OPENAI_API_KEY")
+    top_k: int = 4
+    chunk_words: int = 220
+    chunk_overlap: int = 40
+
 
 config = Config()
